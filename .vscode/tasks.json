@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build (debug)",
+      "detail": "./Build.sh — avisos fuertes + sanitizers → backend.out",
+      "type": "shell",
+      "command": "${workspaceFolder}/Build.sh",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$gcc",
+      "presentation": { "reveal": "always", "clear": true }
+    },
+    {
+      "label": "Build (release)",
+      "detail": "./Build.sh release — -O2 → backend-release.out",
+      "type": "shell",
+      "command": "${workspaceFolder}/Build.sh release",
+      "group": "build",
+      "problemMatcher": "$gcc",
+      "presentation": { "reveal": "always", "clear": true }
+    },
+    {
+      "label": "Run backend",
+      "detail": "Compila en debug y arranca el servidor en 127.0.0.1:8080",
+      "type": "shell",
+      "command": "${workspaceFolder}/Build.sh run",
+      "problemMatcher": "$gcc",
+      "presentation": { "reveal": "always", "clear": true, "focus": true }
+    }
+  ]
+}
