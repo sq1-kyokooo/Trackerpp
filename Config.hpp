@@ -6,6 +6,8 @@
 #include <expected>
 #include <optional>
 #include <unordered_map>
+#include "RiotClient.hpp"
+#include <array>
 /*
     The setup config returns a NULL in UserData Directory, it has to be filled in Disk.CPP
     WE DO NOT SAVE USER DATA AS A STRUCTURE HERE!
@@ -17,11 +19,14 @@ typedef struct{
     std::optional<std::filesystem::path> RegisterDataFile;
     //its a file not a directory
     std::optional<std::filesystem::path>UserData;
-    std::optional<std::filesystem::path>Matches;
-    std::unordered_map<int, long>* MatchHash;
-}CONFIG;
+    //file
+    std::filesystem::path MatchesDir;
+    std::filesystem::path MatchesFile;
+    //skip LA2_XXX we save the XXXs
+    std::array<std::string, RIOT_MAX_IDS>* arr;
+}APPDATA;
 
-enum class CONFIG_ERRORS{
+enum class APPDATA_ERRORS{
     CANNOT_DETECT_OPERATIVE_SYSTEM,
     DIRECTORY_NOT_FOUND,
     WRITE_CONFIG_ERROR,
@@ -55,7 +60,7 @@ constexpr OS Current_OS() noexcept{
 };
 
 //we run GetOSName here!
-//it returns a CONFIG VALUE STRUCTURE which is owned by the BACKEND.cpp!
-std::expected<CONFIG, CONFIG_ERRORS> SetupConfig();
-bool ValidateConfigDirectory(const CONFIG& config);
+//it returns a APPDATA VALUE STRUCTURE which is owned by the BACKEND.cpp!
+std::expected<APPDATA, APPDATA_ERRORS> SetupConfig();
+bool ValidateConfigDirectory(const APPDATA& config);
 #endif

@@ -17,11 +17,19 @@
 #include<memory>
 #include<format>
 #include <utility>
+#include<array>
 httplib::Server svr;
 
 int main(){
-    std::optional<std::expected<CONFIG, CONFIG_ERRORS>> Config = InitConfigBackend();
-    CONFIG sConfig = config::utils::CAST_TO_CONFIG(Config);
+    PLAYER player;
+    //array to modify
+    std::array<std::string, RIOT_MAX_IDS> arr;
+    //pointer to an array that we want to modify
+    std::array<std::string, RIOT_MAX_IDS>* pArr = &arr;
+    std::optional<std::expected<APPDATA, APPDATA_ERRORS>> Config = InitConfigBackend();
+    APPDATA sConfig = config::utils::CAST_TO_CONFIG(Config);
+    //array was nullptr before this definition, now is a dangling pointer
+    sConfig.arr = pArr;
     std::expected<Disk_Success, Disk_Errors> _Disk = WriteConfigDirectory(sConfig);
     {int _r = config::utils::ValidateResultConfigDir(_Disk);};
     
@@ -32,21 +40,30 @@ int main(){
     });
 
     {
+        auto _r = WriteInitMatchFile(sConfig);
+        if(!_r){
+            std::string _e = "Error";
+            Disk_Errors d = _r.error();
+            std::string error = std::format("{}:{}",_e,std::to_string(std::to_underlying(d)));
+            std::cout<<error<<std::endl;
+        }
+    };
+    {
         auto _r = WriteConfigFile(sConfig);
         if(!_r.has_value()){
             std::string _e = "Error";
             Disk_Errors d = _r.error();
             std::string error = std::format("{}:{}",_e,std::to_string(std::to_underlying(d)));
             std::cout<<error<<std::endl;
-        }
-    }
-    svr.Get(std::string(API_PATH::V1::GetPuuid), [sConfig](const auto &req, auto &res){
+        };
+    };
+
+    svr.Get(std::string(API_PATH::V1::GetPuuid), [sConfig, &player](const auto &req, auto &res){
         //we need to extract 2 things in the req: tag and game name
         //(api key is in the source code anyways)
         //the params comes in the query tho
         if(req.has_param("gameName") && req.has_param("tagLine")){
-            PLAYER player;
-            auto response = CallRiotForPlayerPuuid(req.get_param_value("gameName"), req.get_param_value("tagLine"));
+            auto response = api_calls::CallRiotForPlayerPuuid(req.get_param_value("gameName"), req.get_param_value("tagLine"));
             if(response.has_value()){
                 nlohmann::json Body ={
                     {"Name", response->Name},
@@ -57,14 +74,69 @@ int main(){
 
                 auto response = SavePuuidPlayer(player, sConfig);
                 if(response.has_value()){
-                    
+                    //do nothing
+                    {};
                 };
                 res.set_content(Body.dump(), "application/json");
+                return;
+            }else{
+                res.status = response.error();
+                
+                nlohmann::json err = {
+                    {"error", res.status == 404 ? "Player not found" : "API unavailable"},
+                    {"playerRequested", {
+                        {"name", req.get_param_value("gameName")},
+                        {"tagLine", req.get_param_value("tagLine")}
+                    }}
+                };
 
+                res.set_content(err.dump(), "application/json");
+                return;
             };
             
-        };
+        }else{
+                res.status = httplib::StatusCode::BadRequest_400;
+                nlohmann::json err = {{"error", "Missing gameName or tagLine"}};
+                res.set_content(err.dump(), "application/json");
+            };
         
+    });
+
+
+    svr.Get(std::string(API_PATH::V1::GetMatchesById),[&arr,&player, sConfig](const auto &req, auto &res){
+        if(player.Puuid.empty()){
+            res.status = httplib::StatusCode::NotFound_404;
+            nlohmann::json err = {
+                {"error", "No player exists yet"},
+                {"playerRequested", {
+                    {"name", req.get_param_value("gameName")},
+                    {"tagLine", req.get_param_value("tagLine")}
+                }}
+            };
+
+            res.set_content(err.dump(), "application/json");
+            return;
+        };
+        auto response = api_calls::GetMatchesIds(player);
+        if(response[0].empty()){
+            res.status = httplib::StatusCode::OK_200;
+            nlohmann::json err = {
+                {"error", "No ranked matches"},
+                {"playerRequested", {
+                    {"name", player.Name},
+                    {"tagLine", player.TagLine}
+                }}
+            };
+            res.set_content(err.dump(), "application/json");
+            return;
+        }else{
+            arr = response;
+            auto* pArr = &arr;
+            nlohmann::json success = {{"status","success"}};
+            matches::utils::WriteNonExistMatches(pArr, sConfig);
+            res.status = httplib::StatusCode::OK_200;
+            res.set_content(success.dump(), "application/json");
+        };
     });
     //puerto 8080: los puertos < 1024 requieren root en Linux
     //127.0.0.1 = solo accesible desde esta PC

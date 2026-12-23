@@ -12,7 +12,7 @@
     then backend CREATES the directory and CREATES the UserDirectory as well with the register!
 */
 
-bool ValidateConfigDirectory(const CONFIG& config){
+bool ValidateConfigDirectory(const APPDATA& config){
 
     if(std::filesystem::exists(config.AppDir)){
         return true;
@@ -21,13 +21,13 @@ bool ValidateConfigDirectory(const CONFIG& config){
     };
 };
 //Returns an structure nothing has been written here yet
-std::expected<CONFIG, CONFIG_ERRORS> SetupConfig(){
+std::expected<APPDATA, APPDATA_ERRORS> SetupConfig(){
     std::filesystem::path path;
     switch (Current_OS()){
         case OS::Windows:{
             auto result = std::getenv("APPDATA");
             if( result == nullptr){
-                return std::unexpected(CONFIG_ERRORS::DIRECTORY_NOT_FOUND);
+                return std::unexpected(APPDATA_ERRORS::DIRECTORY_NOT_FOUND);
             };
             path = result;
             break;
@@ -35,7 +35,7 @@ std::expected<CONFIG, CONFIG_ERRORS> SetupConfig(){
         case OS::Linux:{
             auto result = std::getenv("HOME");
             if(result == nullptr){
-                return std::unexpected(CONFIG_ERRORS::DIRECTORY_NOT_FOUND);
+                return std::unexpected(APPDATA_ERRORS::DIRECTORY_NOT_FOUND);
             };
             path = result;
             break;
@@ -43,7 +43,7 @@ std::expected<CONFIG, CONFIG_ERRORS> SetupConfig(){
         case OS::FreeBSD:{
             auto result = std::getenv("HOME");
             if(result == nullptr){
-                return std::unexpected(CONFIG_ERRORS::DIRECTORY_NOT_FOUND);
+                return std::unexpected(APPDATA_ERRORS::DIRECTORY_NOT_FOUND);
             };
             path = result;
             break;
@@ -52,26 +52,27 @@ std::expected<CONFIG, CONFIG_ERRORS> SetupConfig(){
         case OS::macOS:{
             auto result = std::getenv("HOME");
             if(result == nullptr){
-                return std::unexpected(CONFIG_ERRORS::DIRECTORY_NOT_FOUND);
+                return std::unexpected(APPDATA_ERRORS::DIRECTORY_NOT_FOUND);
             };
             path = result;
             break;
         };
         case OS::Unknown:{
-            return std::unexpected(CONFIG_ERRORS::CANNOT_DETECT_OPERATIVE_SYSTEM);
+            return std::unexpected(APPDATA_ERRORS::CANNOT_DETECT_OPERATIVE_SYSTEM);
         };
     default:
-        return std::unexpected(CONFIG_ERRORS::CANNOT_DETECT_OPERATIVE_SYSTEM);
+        return std::unexpected(APPDATA_ERRORS::CANNOT_DETECT_OPERATIVE_SYSTEM);
     };
 
     std::filesystem::path LolTrackerPath = path / "LolTracker";
     //here the UserDataDir is null btw!
-    CONFIG config;
+    APPDATA config;
     config.AppDir = LolTrackerPath;
     config.UserData = std::nullopt;
     config.RegisterDataFile = std::nullopt;
     config.ConfigFile = std::nullopt;
-    config.Matches = std::nullopt;
-    config.MatchHash= nullptr;
+    config.MatchesDir = LolTrackerPath;
+    config.MatchesFile.clear();
+    config.arr= nullptr;
     return config;
 };

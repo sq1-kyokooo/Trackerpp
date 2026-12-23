@@ -28,6 +28,8 @@ enum class Disk_Errors{
     OF_STREAM_ERROR,
     CONFIG_PATH_ERROR,
     INIT_SAVE_FILE_ERROR,
+    IFS_ERROR,
+    JSON_ERROR
 };
 
 //this is for reading and writing file operations in the User_Data.json file
@@ -46,10 +48,10 @@ enum class Save_File_Success{
     USER_EXISTS,
 };
 //first we need to start a save file, so we init one
-std::expected<Disk_Success, Disk_Errors> InitSaveFile(CONFIG& config);
+std::expected<Disk_Success, Disk_Errors> InitSaveFile(APPDATA& config);
 
 //we take reference to write from the RAM memory so we do not own the data
-std::expected<Save_File_Success, Save_File_Errors> SavePuuidPlayer(const PLAYER& Player, const CONFIG& Config);
+std::expected<Save_File_Success, Save_File_Errors> SavePuuidPlayer(const PLAYER& Player, const APPDATA& Config);
 
 //validation if user does not exists 
 //we validate if user does not exists to write first (execute AFTER InitSaveFile)
@@ -60,13 +62,20 @@ std::expected<Save_File_Success, Save_File_Errors> ValidateIfUserExist(const std
 /*
 -----CONFIG FUNCTIONS-----
 */
-std::expected<Disk_Success, Disk_Errors> WriteConfigDirectory(const CONFIG& config);
-std::expected<Disk_Success, Disk_Errors> WriteConfigFile(CONFIG& config);
+std::expected<Disk_Success, Disk_Errors> WriteConfigDirectory(const APPDATA& config);
+std::expected<Disk_Success, Disk_Errors> WriteConfigFile(APPDATA& config);
 
 
 /*
     MATCHES FUNCTIONS
 */
-std::expected<Disk_Success, Disk_Errors> WriteMatchIntoFile(const CONFIG& Config);
-std::expected<Disk_Success, Disk_Errors> WriteInitMatchFile(CONFIG& Config); 
+std::expected<Disk_Success, Disk_Errors> WriteMatchIntoFile(const APPDATA& Config, MATCH_STATS& Match);
+std::expected<Disk_Success, Disk_Errors> WriteInitMatchFile(APPDATA& Config);
+    /*
+        TODO: create a functions that takes from a file and loads into memory
+        the match's ids the user has seen. The flow goes like this
+        The user asks for a match->is in HashMap? if is not, then save it the id in the HashMap and save the match
+        The user ask for a match->is in HashMap? if it is, then goes to the file MatchStats and stream it from there.
+        since is heap memory allocated, the stack never overflows.
+    */
 #endif

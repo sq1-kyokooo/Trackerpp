@@ -10,11 +10,12 @@ All of the definitions written here are meant to be used in the Backend.cpp file
 #include<expected>
 #include<nlohmann/json.hpp>
 #include "Config.hpp"
+#include "Utils.hpp"
 
 //this executes after validations!
 //this is validating USER DATA not CONFIG directory
 //do not confuse for futher actions!
-std::expected<Disk_Success, Disk_Errors> InitSaveFile(CONFIG& config){
+std::expected<Disk_Success, Disk_Errors> InitSaveFile(APPDATA& config){
     std::filesystem::path FullPath = config.AppDir / "UserData.json";
     if(std::filesystem::exists(FullPath)){
         config.UserData = FullPath;
@@ -54,7 +55,7 @@ std::expected<Save_File_Success, Save_File_Errors>ValidateIfUserExist(const std:
 };
 
 //Execute once we get user Puuid not twice
-std::expected<Save_File_Success, Save_File_Errors>SavePuuidPlayer(const PLAYER& Player, const CONFIG& Config){
+std::expected<Save_File_Success, Save_File_Errors>SavePuuidPlayer(const PLAYER& Player, const APPDATA& Config){
     //here is supposed to load the full path
     //UserDataPath->Config->UserDataDir-> C:\AppData\LolTracker in windows ~/home/user/LolTracker unix systems
     if(Config.UserData.has_value()){
@@ -92,7 +93,7 @@ std::expected<Save_File_Success, Save_File_Errors>SavePuuidPlayer(const PLAYER& 
 };
 
 
-std::expected<Disk_Success, Disk_Errors> WriteConfigDirectory(const CONFIG& config){
+std::expected<Disk_Success, Disk_Errors> WriteConfigDirectory(const APPDATA& config){
     if(ValidateConfigDirectory(config)){
         return Disk_Success::ALREADY_CONFIG_DIR;
     }else{
@@ -119,7 +120,7 @@ std::expected<Disk_Success, Disk_Errors> WriteConfigDirectory(const CONFIG& conf
         Matches: might ?
     }
 */
-std::expected<Disk_Success, Disk_Errors> WriteConfigFile(CONFIG& config){
+std::expected<Disk_Success, Disk_Errors> WriteConfigFile(APPDATA& config){
     if(!ValidateConfigDirectory(config)){
         return std::unexpected(Disk_Errors::CONFIG_PATH_ERROR);
     };
@@ -134,7 +135,7 @@ std::expected<Disk_Success, Disk_Errors> WriteConfigFile(CONFIG& config){
         json["appRootConfig"] = ConfigFile;
         json["userDataFile"] = (config.UserData.has_value()) ? nlohmann::json(config.UserData->string()) : nlohmann::json(nullptr);
         json["appLogRegister"] = (config.RegisterDataFile.has_value()) ? nlohmann::json(config.RegisterDataFile->string()) : nlohmann::json(nullptr);
-        json["appMatchesRegister"] = (config.Matches.has_value()) ? nlohmann::json(config.Matches->string()) : nlohmann::json(nullptr);
+        json["appMatchesRegister"] = (std::filesystem::exists(config.MatchesFile)) ? nlohmann::json(config.MatchesFile) : nlohmann::json(nullptr);
         of << json.dump(4);
         of.close();
         config.ConfigFile = ConfigFile;
@@ -144,7 +145,7 @@ std::expected<Disk_Success, Disk_Errors> WriteConfigFile(CONFIG& config){
 };
 
 
-namespace matches::disk{
+
     //this function expects to have this structure:
     /*
         config ={
@@ -154,27 +155,69 @@ namespace matches::disk{
             MatchStats = null, <---this one will be updated
         }
     */
-    std::expected<Disk_Success, Disk_Errors> WriteInitMatchFile(CONFIG& config){
-        if(config.Matches.has_value()){
-            std::filesystem::path FullPath = *config.Matches;
-            if(std::filesystem::exists(FullPath)){
-                config.Matches = FullPath;
-                return Disk_Success::WRITE_STRUCT;
-            };
-            std::filesystem::create_directories(config.Matches.value());
-            std::ofstream File(FullPath);
-            if(File.is_open()){
-                File<<"{}";
-                File.close();
-                config.Matches = FullPath;
-                return Disk_Success::WRITE_STRUCT;
-            }else{
-                return std::unexpected(Disk_Errors::INIT_SAVE_FILE_ERROR);
-            };
+std::expected<Disk_Success, Disk_Errors> WriteInitMatchFile(APPDATA& config){
+        std::filesystem::path MatchPathFile = config.MatchesDir / "Matches.json";
+        if(std::filesystem::exists(MatchPathFile)){
+            config.MatchesFile = MatchPathFile;
+            return Disk_Success::WRITE_STRUCT;
+        };
+        std::filesystem::create_directories(config.MatchesDir);
+        std::ofstream File(MatchPathFile);
+        if(File.is_open()){
+            File<<"{}";
+            File.close();
+            config.MatchesFile = MatchPathFile;
+            return Disk_Success::WRITE_STRUCT;
+        }else{
+            return std::unexpected(Disk_Errors::INIT_SAVE_FILE_ERROR);
         };
 
-    };
-    std::expected<Disk_Success, Disk_Errors> WriteMatchIntoFile(const CONFIG& Config, const MATCH_STATS& Match){
+};
+
+//per file? or in bulk way?
+std::expected<Disk_Success, Disk_Errors> WriteMatchIntoFile(const APPDATA& Config, MATCH_STATS& Match){
+    if(std::filesystem::exists(Config.MatchesDir)){
+        //json here btw
+        nlohmann::json MatchJson;
+        std::ifstream ifs;
+        try{
+            ifs.open(Config.MatchesFile);
+            if(ifs.is_open()){
+                ifs >> MatchJson;
+                ifs.close();
+            }else{
+                std::perror("std::ifstream failed to open MatchesPath");
+                return std::unexpected(Disk_Errors::IFS_ERROR);
+            };
+        }catch(const std::exception& exp){
+            return std::unexpected(Disk_Errors::IFS_ERROR);
+        };
+
+        //here we are adding to the buffer
+
+        auto result = matches::utils::ParseMatchToJson(Match);
+        if(!result.has_value()){
+            //TODO: Make a function that let the user knows that some matches arent addable to the data
+            std::perror("matches::utils::ParseMatchToJson failed for some weird reason");
+            return std::unexpected(Disk_Errors::JSON_ERROR);
+        }else{
+            std::ofstream ofs;
+            ofs.open(Config.MatchesFile);
+            if(!ofs.is_open()){
+                //TODO: Handle error!
+                std::perror("Not able to open std::ofstream for MatchesPath");
+                return std::unexpected(Disk_Errors::OF_STREAM_ERROR);
+            }else{
+                MatchJson[Match.MatchId] = result;
+                ofs << MatchJson;
+                ofs.close();
+                matches::utils::ResetStructMatch(Match);
+                return Disk_Success::WRITE_STRUCT;
+            };
         
+        };
+
+    }else{
+        return std::unexpected(Disk_Errors::CONFIG_PATH_ERROR);
     };
 };

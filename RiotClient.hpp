@@ -11,9 +11,12 @@
 #include<optional>
 #include<nlohmann/json.hpp>
 #include<httplib.h>
+#include<array>
 #include "ApiKey.hpp" //real key lives here, NOT in git (see ApiKey.example.hpp)
 #ifndef RIOT_CONFIG_CPP
 #define RIOT_CONFIG_CPP
+#define RIOT_MAX_IDS 50
+#define RIOT_RANKED_SOLOQ 420
 
 //we use defined APIs for unified next to the endpoint
 namespace RIOT::REGION{
@@ -25,7 +28,10 @@ namespace RIOT::REGION{
 namespace RIOT::API{
     //uses the GameName/TagLine
     inline constexpr std::string_view ACCOUNT_V1 =  "/riot/account/v1/accounts/by-riot-id";
-};
+    namespace MATCHV5{
+        inline constexpr std::string_view MATCHES_BY_PUUID = "/lol/match/v5/matches/by-puuid"; //add {}/ids at the end of the url
+    }; //end of ns MATCHV5
+}; //end of ns RIOT::API
 
 /*
     Data Definition
@@ -51,9 +57,17 @@ typedef struct{
 
 }MATCH_STATS;
 
+namespace matches{
+    enum class structs{
+        RESET_STRUCT
+    };
+};
 
 
-std::expected<PLAYER, int> CallRiotForPlayerPuuid(std::string GameName, std::string TagLine);
+
+
+namespace api_calls{
+    std::expected<PLAYER, int> CallRiotForPlayerPuuid(std::string GameName, std::string TagLine);
 
 /*
     Backends recieves the MATCH_STATS endpoint call, so firts it calls the SearchMatchData
@@ -61,6 +75,12 @@ std::expected<PLAYER, int> CallRiotForPlayerPuuid(std::string GameName, std::str
     if SearchMatchData fails, it will return directly the error to the backend who called this function
     if it failed lower, applies the same
 */
-std::expected<nlohmann::json, httplib::StatusCode> SearchMatchData(std::string MatchId);
-std::optional<MATCH_STATS> ExtractDataFromMatch(nlohmann::json &json, std::string PlayerPuuid);
+
+    std::expected<nlohmann::json, httplib::StatusCode> SearchMatchData(std::string MatchId);
+    std::optional<MATCH_STATS> ExtractDataFromMatch(nlohmann::json &json, std::string PlayerPuuid);
+
+    //this functions returns the array of ids, should look like this: [LA2_3231232, LA2_XXXXX], based on region btw
+    std::array<std::string, RIOT_MAX_IDS> GetMatchesIds(const PLAYER& p);
+}; //end of namespace api_calls
+
 #endif
