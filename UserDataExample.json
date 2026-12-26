@@ -1,0 +1,11 @@
+{
+    "lastPuuid": "puuid_1",
+    "players": {
+        "puuid_1": { 
+            "gameName": "Walpurgisnacht", "tagLine": "cpp23" 
+        },
+        "puuid_2": { 
+            "gameName": "cementerio club", "tagLine": "999" 
+        }
+    }
+}

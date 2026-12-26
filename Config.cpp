@@ -1,6 +1,5 @@
 #include "Config.hpp"
 #include<filesystem>
-#include<iostream>
 #include<string_view>
 #include<cstdlib>
 
@@ -73,6 +72,7 @@ std::expected<APPDATA, APPDATA_ERRORS> SetupConfig(){
     config.ConfigFile = std::nullopt;
     config.MatchesDir = LolTrackerPath;
     config.MatchesFile.clear();
-    config.arr= nullptr;
+    config.ApiKey = "";
     return config;
 };
+

@@ -2,12 +2,10 @@
 #ifndef CONFIG_HEADERS
 #define CONFIG_HEADERS
 #include <filesystem>
+#include <string>
 #include <string_view>
 #include <expected>
 #include <optional>
-#include <unordered_map>
-#include "RiotClient.hpp"
-#include <array>
 /*
     The setup config returns a NULL in UserData Directory, it has to be filled in Disk.CPP
     WE DO NOT SAVE USER DATA AS A STRUCTURE HERE!
@@ -22,8 +20,7 @@ typedef struct{
     //file
     std::filesystem::path MatchesDir;
     std::filesystem::path MatchesFile;
-    //skip LA2_XXX we save the XXXs
-    std::array<std::string, RIOT_MAX_IDS>* arr;
+    std::string ApiKey;
 }APPDATA;
 
 enum class APPDATA_ERRORS{

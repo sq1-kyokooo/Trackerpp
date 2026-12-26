@@ -13,13 +13,15 @@
 #include "RiotClient.hpp"
 #include<filesystem>
 #include<expected>
+#include<optional>
 #include "Config.hpp"
 enum class Disk_Success{
     WRITE_INIT_CONFIG,
     WRITE_CONFIG_DIR,
     ALREADY_CONFIG_DIR,
     WRITE_INIT_SAVE,
-    WRITE_STRUCT,   
+    WRITE_STRUCT,
+    WRITE_API
 };
 enum class Disk_Errors{
     CONFIG_NO_VALUE,
@@ -47,16 +49,13 @@ enum class Save_File_Success{
     PUUID_PLAYER_SAVED,
     USER_EXISTS,
 };
+
+
 //first we need to start a save file, so we init one
 std::expected<Disk_Success, Disk_Errors> InitSaveFile(APPDATA& config);
 
 //we take reference to write from the RAM memory so we do not own the data
-std::expected<Save_File_Success, Save_File_Errors> SavePuuidPlayer(const PLAYER& Player, const APPDATA& Config);
-
-//validation if user does not exists 
-//we validate if user does not exists to write first (execute AFTER InitSaveFile)
-//this function is to READ the file NOT TO modify it!
-std::expected<Save_File_Success, Save_File_Errors> ValidateIfUserExist(const std::filesystem::path &FullPath);
+std::optional<Disk_Success> SavePuuidPlayer(const PLAYER& Player, const APPDATA& Config);
 
 
 /*
@@ -64,12 +63,12 @@ std::expected<Save_File_Success, Save_File_Errors> ValidateIfUserExist(const std
 */
 std::expected<Disk_Success, Disk_Errors> WriteConfigDirectory(const APPDATA& config);
 std::expected<Disk_Success, Disk_Errors> WriteConfigFile(APPDATA& config);
-
-
+std::optional<Disk_Success>WriteApi(const APPDATA& app);
+std::optional<std::string>LoadApi(APPDATA& app);
 /*
     MATCHES FUNCTIONS
 */
-std::expected<Disk_Success, Disk_Errors> WriteMatchIntoFile(const APPDATA& Config, MATCH_STATS& Match);
+std::expected<Disk_Success, Disk_Errors> WriteMatchIntoFile(const APPDATA& Config, MATCH_STATS& Match, const std::string& puuid);
 std::expected<Disk_Success, Disk_Errors> WriteInitMatchFile(APPDATA& Config);
     /*
         TODO: create a functions that takes from a file and loads into memory

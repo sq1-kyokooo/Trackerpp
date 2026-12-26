@@ -3,7 +3,8 @@
 #
 #   ./tests/run_tests.sh          tests de Config/Disk y del backend sin internet
 #   ./tests/run_tests.sh --api    además arranca el backend y consulta la API real de Riot
-#                                 (necesita una key vigente en ApiKey.hpp y el puerto 8080 libre)
+#                                 (necesita el puerto 8080 libre. TODO: enviar la key con POST /updateKey,
+#                                 hasta entonces los tests que consultan a Riot fallan)
 #
 # El jugador del test de API se puede cambiar:  RIOT_ID="Nombre#TAG" ./tests/run_tests.sh --api
 # Todo corre con un HOME temporal: tu ~/LolTracker no se toca.
@@ -16,10 +17,6 @@ case "${1:-}" in
     --api) API=1 ;;
     *) echo "uso: ./tests/run_tests.sh [--api]" >&2; exit 2 ;;
 esac
-if [[ ! -f ApiKey.hpp ]]; then
-    echo "ERROR: falta ApiKey.hpp:  cp ApiKey.example.hpp ApiKey.hpp" >&2
-    exit 1
-fi
 
 DIR=build/tests
 mkdir -p "$DIR"
@@ -83,6 +80,10 @@ if unshare -rn ip link set lo up 2>/dev/null; then
         for _ in {1..50}; do curl -s -o /dev/null http://127.0.0.1:8080/ && break; sleep 0.1; done
         curl -s -m 15 -o "$OUT/body400" -w "%{http_code}" "http://127.0.0.1:8080/getPuuid" > "$OUT/cod400"
         curl -s -m 15 -o "$OUT/body502" -w "%{http_code}" "http://127.0.0.1:8080/getPuuid?gameName=a&tagLine=b" > "$OUT/cod502"
+        curl -s -m 15 -o "$OUT/bodyMatch" -w "%{http_code}" "http://127.0.0.1:8080/getMatch" > "$OUT/codMatch"
+        for r in localPuuid localMatches; do
+            curl -s -m 15 -o "$OUT/body$r" -w "%{http_code}" "http://127.0.0.1:8080/$r" > "$OUT/cod$r"
+        done
         sleep 0.2
         kill -0 $p 2>/dev/null && touch "$OUT/vivo"
         kill $p 2>/dev/null; wait $p' 2>/dev/null
@@ -92,6 +93,14 @@ if unshare -rn ip link set lo up 2>/dev/null; then
         if [[ "$llego" != "$c" ]]; then mal "$n: se esperaba HTTP $c y llegó ${llego:-nada}"
         elif ! grep -q '^{.*"error":' "$TMP/offline/body$c"; then mal "$n: el body no es un objeto JSON con \"error\""
         else ok "$n"; fi
+    done
+    llego=$(cat "$TMP/offline/codMatch" 2>/dev/null)
+    if [[ "$llego" == 400 ]] && grep -q '^{.*"error":' "$TMP/offline/bodyMatch"; then ok "offline_getMatch_sin_puuid"
+    else mal "offline_getMatch_sin_puuid: se esperaba HTTP 400 con \"error\" y llegó ${llego:-nada}"; fi
+    for r in localPuuid localMatches; do # usuario nuevo: 200 y {}, sin necesitar a Riot
+        llego=$(cat "$TMP/offline/cod$r" 2>/dev/null)
+        if [[ "$llego" == 200 && "$(cat "$TMP/offline/body$r")" == "{}" ]]; then ok "offline_$r"
+        else mal "offline_$r: se esperaba HTTP 200 con {} y llegó ${llego:-nada}"; fi
     done
     if [[ -e "$TMP/offline/vivo" ]]; then ok "offline_servidor_sigue_vivo"
     else mal "offline_servidor_sigue_vivo"; grep -m2 -E "runtime error|terminate|what" "$TMP/offline/log" | cut -c1-220; fi

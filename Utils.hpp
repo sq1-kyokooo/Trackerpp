@@ -1,18 +1,18 @@
 #pragma once
 #include "Config.hpp"
-#include "Backend.hpp"
 #include "Disk.hpp"
 #include "RiotClient.hpp"
 #include <optional>
 #include <expected>
-#include <memory>
 #include<utility>
 #include<array>
 #include<nlohmann/json.hpp>
 #include<fstream>
 #include<iostream>
 #include<vector>
-#include<algorithm>
+#include<filesystem>
+#include<cstdlib>
+#include<cstdio>
 #ifndef UTILS_H
 #define UTILS_H
 constexpr int EXIT_CODE = 67;
@@ -70,7 +70,7 @@ namespace save::utils{
 
 namespace algorithms::json{
     //what if the ids are mixed up?
-    inline std::vector<std::string> IdsThatAreNotInMatchSaved(std::vector<std::string>& upComingArr, const APPDATA& app){
+    inline std::vector<std::string> IdsThatAreNotInMatchSaved(const std::array<std::string, RIOT_MAX_IDS>& upComingArr, const APPDATA& app, const std::string& puuid){
         nlohmann::json j;
         std::ifstream ifs(app.MatchesFile);
         if(!ifs.is_open()){
@@ -79,13 +79,13 @@ namespace algorithms::json{
         };
         ifs >> j;
         ifs.close();
-        std::vector<std::string> savedValues = j.value("matchesId", std::vector<std::string>{});
         std::vector<std::string> newIds;
         for(const auto& id : upComingArr){
             if(id.empty()) break;
-            if(std::find(savedValues.begin(), savedValues.end(), id) == savedValues.end()){
+            //we compare if the puuid exists.
+            if(!j.contains(puuid) || !j[puuid].contains(id)){
                 newIds.push_back(id);
-            };
+            }
         };
         //this returns the IDS that DO NOT match from the upcoming array and the current json stored
         //this should be used in case that we have an amount of ids that we do not know how many are uknown
@@ -100,49 +100,6 @@ namespace matches::utils{
         The user ask for a match->is in HashMap? if it is, then goes to the file MatchStats and stream it from there.
         since is heap memory allocated, the stack never overflows.
     */
-
-    /*
-        This functions ADDS to the CURRENT json file the NON-EXIST ids
-    */
-    inline void WriteNonExistMatches(std::array<std::string, RIOT_MAX_IDS>* arr, const APPDATA& appData){
-        nlohmann::json j;
-        std::ifstream ifs(appData.MatchesFile);
-        if(!ifs.is_open()){
-            std::perror("ERROR: IFS failed at reading the json file at MatchesFile(line 82, Utils.hpp)");
-            exit(1);
-        };
-        ifs >> j;
-        ifs.close();
-        //here "j" has all the data in memory!
-        //we look up if "j" contains the array
-        if(arr == nullptr){
-            std::perror("ERROR: nullptr in the array(line 118)");
-            exit(1);
-        }else{
-                //we copy the upcoming ids from the internet to an inner Vector
-            std::vector<std::string>upComingIds(arr->begin(), std::find(arr->begin(),arr->end(), ""));
-                //compares between the upcoming ids and the file in the users computer
-            std::vector<std::string>newIds = algorithms::json::IdsThatAreNotInMatchSaved(upComingIds, appData);
-            if(newIds.empty()){
-                return;
-            };
-            //we over-write the current json saved
-            std::vector<std::string>savedIds = j.value("matchesId", std::vector<std::string>{});
-            savedIds.insert(savedIds.begin(), newIds.begin(), newIds.end());
-            j["matchesId"] = savedIds;
-
-            std::ofstream ofs(appData.MatchesFile);
-            if(!ofs.is_open()){
-                std::perror("ERROR: OFS failed(line 134 Utils.hpp)");
-                exit(1);
-            };
-            ofs << j.dump(4);
-            ofs.close();
-        };
-
-
-    
-    };
     inline std::optional<nlohmann::json> ParseMatchToJson(const MATCH_STATS& Match){
         try
         {
@@ -164,7 +121,9 @@ namespace matches::utils{
             {"gameEndTimeStamp", Match.GameEndTimeStamp},
             {"gameStartTimeStamp", Match.GameStartTimestamp},
             {"teamPosition", Match.TeamPosition},
+            {"championName", Match.ChampionName},
             {"matchId", Match.MatchId}
+
             };
             return j;
         }
@@ -187,6 +146,38 @@ namespace matches::utils{
             return std::nullopt;
         }
         
+    };
+};
+
+namespace player::utils{
+    inline std::optional<std::vector<PLAYER>> LoadPlayers(const APPDATA& app){
+        std::vector<PLAYER> Players = {};
+        if(!app.UserData){
+            return std::nullopt;
+        };
+        nlohmann::json j;
+        std::ifstream ifs(*app.UserData);
+        if(!ifs.is_open()){
+            return std::nullopt; 
+        };
+        try{
+            ifs >> j;
+            ifs.close();
+            if(!j.contains("players")){
+                return std::nullopt;
+            };
+            for(const auto& [puuid, data] : j.at("players").items()){
+                PLAYER sPlayer;
+                sPlayer.Name = data.at("gameName").get<std::string>();
+                sPlayer.TagLine = data.at("tagLine").get<std::string>();
+                sPlayer.Puuid = puuid;
+                Players.push_back(std::move(sPlayer));
+            }; 
+            return Players;
+        }catch(const std::exception& e){
+            std::cerr<<e.what()<<std::endl;
+            return std::nullopt; //this means the user has no players saved yet;
+        };
     };
 };
 #endif

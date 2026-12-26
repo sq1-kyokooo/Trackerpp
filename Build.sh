@@ -14,12 +14,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 
-if [[ ! -f ApiKey.hpp ]]; then
-    echo "ERROR: falta ApiKey.hpp (la API key de Riot no se sube a git). Créala con:" >&2
-    echo "  cp ApiKey.example.hpp ApiKey.hpp   # y pega tu key de https://developer.riotgames.com" >&2
-    exit 1
-fi
-
 MODO="${1:-debug}"
 EJECUTAR=0
 if [[ "$MODO" == "run" ]]; then

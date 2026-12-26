@@ -1,7 +1,6 @@
 /*
 All of the definitions written here are meant to be used in the Backend.cpp file. Not by their own.
 */
-
 #include<fstream>
 #include<iostream>
 #include<string>
@@ -11,6 +10,7 @@ All of the definitions written here are meant to be used in the Backend.cpp file
 #include<nlohmann/json.hpp>
 #include "Config.hpp"
 #include "Utils.hpp"
+#include<cstdio>
 
 //this executes after validations!
 //this is validating USER DATA not CONFIG directory
@@ -33,62 +33,40 @@ std::expected<Disk_Success, Disk_Errors> InitSaveFile(APPDATA& config){
     };
 };
 
-//To validate if user does not exists!
-//this is a json file read
-std::expected<Save_File_Success, Save_File_Errors>ValidateIfUserExist(const std::filesystem::path &FullPath){
-    std::ifstream in(FullPath);
-    nlohmann::json json;
-    try{
-        in >> json;
-        if(json.contains("Puuid")){
-            //it means exists
-            in.close();
-            return Save_File_Success::USER_EXISTS;
-        }else{
-            return std::unexpected(Save_File_Errors::USER_DOES_NOT_EXIST);
-        };
-    }catch(const std::exception& ex){
-        return std::unexpected(Save_File_Errors::IN_ERROR);
-    };
-
-
-};
-
-//Execute once we get user Puuid not twice
-std::expected<Save_File_Success, Save_File_Errors>SavePuuidPlayer(const PLAYER& Player, const APPDATA& Config){
+std::optional<Disk_Success> SavePuuidPlayer(const PLAYER& Player, const APPDATA& app){
     //here is supposed to load the full path
     //UserDataPath->Config->UserDataDir-> C:\AppData\LolTracker in windows ~/home/user/LolTracker unix systems
-    if(Config.UserData.has_value()){
-            std::filesystem::path UserDataPath = *Config.UserData;
-            if(ValidateIfUserExist(UserDataPath).has_value()){
-                //there's nothing to write so we return true!
-                return Save_File_Success::USER_EXISTS;
-            }else{
-                try{
-                    std::ifstream in(UserDataPath);
-                    nlohmann::json json;
-                    if(in.is_open()){
-                        in >> json;
-                        in.close();
-                    };
-                    std::ofstream of(UserDataPath);
-                    if(of.is_open()){
-                        json["gameName"] = Player.Name;
-                        json["tagLine"] = Player.TagLine;
-                        json["Puuid"] = Player.Puuid;
-                        of << json.dump(4);
-                        of.close();
-                    }else{
-                        return std::unexpected(Save_File_Errors::OF_STREAM_ERROR);
-                    };
-                    return Save_File_Success::PUUID_PLAYER_SAVED;
-                }catch(const nlohmann::json::exception& ex){
-                    return std::unexpected(Save_File_Errors::JSON_READ_ERROR);
-                };
-            };
-    }else{
-        return std::unexpected(Save_File_Errors::STRUCT_ERROR);
+    if(!app.UserData.has_value()){
+        return std::nullopt;
     };
+    if(!std::filesystem::exists(*app.UserData)){
+        return std::nullopt;
+    };
+
+    try{
+        nlohmann::json j;
+        std::ifstream ifs(*app.UserData);
+        if(!ifs.is_open()){
+            return std::nullopt;
+        };
+        ifs >> j;
+        ifs.close();
+        j["players"][Player.Puuid]["gameName"] = Player.Name;
+        j["players"][Player.Puuid]["tagLine"] = Player.TagLine;
+        j["lastPuuid"] = Player.Puuid;
+        std::ofstream ofs(*app.UserData);
+        
+        if(!ofs.is_open()){
+            return std::nullopt;
+        };
+
+        ofs<<j.dump(4);
+        return Disk_Success::WRITE_STRUCT;
+
+    }catch(const std::exception& e){
+        std::cerr<<e.what()<<std::endl;
+        return std::nullopt;
+    }
 
 };
 
@@ -136,6 +114,7 @@ std::expected<Disk_Success, Disk_Errors> WriteConfigFile(APPDATA& config){
         json["userDataFile"] = (config.UserData.has_value()) ? nlohmann::json(config.UserData->string()) : nlohmann::json(nullptr);
         json["appLogRegister"] = (config.RegisterDataFile.has_value()) ? nlohmann::json(config.RegisterDataFile->string()) : nlohmann::json(nullptr);
         json["appMatchesRegister"] = (std::filesystem::exists(config.MatchesFile)) ? nlohmann::json(config.MatchesFile) : nlohmann::json(nullptr);
+        json["apiKey"] = config.ApiKey;
         of << json.dump(4);
         of.close();
         config.ConfigFile = ConfigFile;
@@ -175,7 +154,7 @@ std::expected<Disk_Success, Disk_Errors> WriteInitMatchFile(APPDATA& config){
 };
 
 //per file? or in bulk way?
-std::expected<Disk_Success, Disk_Errors> WriteMatchIntoFile(const APPDATA& Config, MATCH_STATS& Match){
+std::expected<Disk_Success, Disk_Errors> WriteMatchIntoFile(const APPDATA& Config, MATCH_STATS& Match, const std::string& puuid){
     if(std::filesystem::exists(Config.MatchesDir)){
         //json here btw
         nlohmann::json MatchJson;
@@ -208,7 +187,7 @@ std::expected<Disk_Success, Disk_Errors> WriteMatchIntoFile(const APPDATA& Confi
                 std::perror("Not able to open std::ofstream for MatchesPath");
                 return std::unexpected(Disk_Errors::OF_STREAM_ERROR);
             }else{
-                MatchJson[Match.MatchId] = result;
+                MatchJson[puuid][Match.MatchId] = *result;
                 ofs << MatchJson;
                 ofs.close();
                 matches::utils::ResetStructMatch(Match);
@@ -221,3 +200,46 @@ std::expected<Disk_Success, Disk_Errors> WriteMatchIntoFile(const APPDATA& Confi
         return std::unexpected(Disk_Errors::CONFIG_PATH_ERROR);
     };
 };
+
+std::optional<Disk_Success>WriteApi(const APPDATA& app){
+    nlohmann::json j;
+    if(!app.ConfigFile.has_value()){
+        return std::nullopt;
+    };
+    std::ifstream ifs(*app.ConfigFile);
+    if(!ifs.is_open()){
+        return std::nullopt;
+    };
+    try{
+        ifs >> j;
+        ifs.close();
+        j["apiKey"] = app.ApiKey;
+        std::ofstream ofs(*app.ConfigFile);
+        if(!ofs.is_open()){
+            return std::nullopt;
+        };
+        ofs <<j;
+        ofs.close();
+        return Disk_Success::WRITE_API;
+    }catch(const std::exception& e){
+        std::cerr<<e.what()<<std::endl;
+        return std::nullopt;
+    };
+};
+
+std::optional<std::string>LoadApi(APPDATA& app){
+    std::ifstream ifs(app.AppDir / "ConfigInit.json");
+    if(!ifs.is_open()){
+        return std::nullopt;
+    };
+    try{
+        nlohmann::json j;
+        ifs >> j;
+        ifs.close();
+        return j.at("apiKey").get<std::string>();
+
+    }catch(const std::exception& e){
+        std::cerr<<e.what()<<std::endl;
+        return std::nullopt;
+    }
+}

@@ -6,23 +6,20 @@
     
 */
 #include<httplib.h>
+#include<nlohmann/json.hpp>
+#include<string>
+#include<vector>
 #include<iostream>
 #include "RiotClient.hpp"
 #include<format>
 #include<array>
 #include<utility>
-//we use defined APIs for unified next to the endpoint
-//Httpclient to consult to Riot's API
-httplib::Client RClient = [] {
-    httplib::Client c(std::string(RIOT::REGION::API_AMERICAS));
-    c.set_default_headers(httplib::Headers{{"X-Riot-Token", std::string(KEY::API_KEY)}});
-    return c;
-}();
-
+#include<exception>
+#include<cstdio>
 
 //Use this method if not Puuid is provided by the user
 //validate if Puuid exist on local first!
-std::expected<PLAYER, int> api_calls::CallRiotForPlayerPuuid(std::string GameName, std::string TagLine){
+std::expected<PLAYER, int> api_calls::CallRiotForPlayerPuuid(std::string GameName, std::string TagLine, httplib::Client& RClient){
     std::string url = std::string(RIOT::API::ACCOUNT_V1);
     url += std::format("/{}/{}", GameName, TagLine);
     auto res = RClient.Get(url);
@@ -47,12 +44,12 @@ std::expected<PLAYER, int> api_calls::CallRiotForPlayerPuuid(std::string GameNam
     };
 };
 
-std::array<std::string, RIOT_MAX_IDS> api_calls::GetMatchesIds(const PLAYER& p){
+std::expected<std::array<std::string, RIOT_MAX_IDS>,int> api_calls::GetMatchesIds(const std::string& puuid, httplib::Client& RClient){
     std::string url = std::string(RIOT::API::MATCHV5::MATCHES_BY_PUUID);
-    url += std::format("/{}/ids?queue={}&count={}", p.Puuid, RIOT_RANKED_SOLOQ, RIOT_MAX_IDS);
+    url += std::format("/{}/ids?queue={}&count={}", puuid, RIOT_RANKED_SOLOQ, RIOT_MAX_IDS);
     auto res = RClient.Get(url);
     if(!res){
-        return{};    
+        return std::unexpected(502);    
     };
     if(res->status == 200){
         try{
@@ -69,14 +66,34 @@ std::array<std::string, RIOT_MAX_IDS> api_calls::GetMatchesIds(const PLAYER& p){
 
         }catch(const nlohmann::json::exception& e){
             std::perror("ERROR: failed to read/assign the array");
-            return{};
+            return std::unexpected(500);
         };
 
     }else{
         std::string error ="ERROR: status code not valid ";
         error += std::to_string(res->status);
         std::cout<<error<<std::endl;
-        return{};
+        return std::unexpected(res->status);
     };
 };
 
+//returns an individual match
+std::optional<nlohmann::json> api_calls::AskForMatch(const std::string& id, httplib::Client& RClient){
+    std::string url = std::string(RIOT::API::MATCHV5::MATCH_BY_ID);
+    url += std::format("/{}", id);
+    std::vector<std::string> MatchPuuids;
+    auto res = RClient.Get(url);
+    if(!res){
+        return std::nullopt;
+    };
+    if(res->status != 200){
+            return std::nullopt;
+    };
+    try{
+        return nlohmann::json::parse(res->body);
+    }catch(const std::exception& e){
+        std::perror("ERROR: to parse json line 97");
+        return std::nullopt;
+    };
+    
+};

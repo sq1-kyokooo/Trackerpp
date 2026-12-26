@@ -9,10 +9,24 @@ instead of static averages.
 
 ## Status
 
-- Startup creates the app folder (`~/LolTracker` on Linux/macOS, `%APPDATA%\LolTracker` on Windows)
-  with `ConfigInit.json` and `UserData.json`.
-- `GET /getPuuid?gameName=<name>&tagLine=<tag>` asks Riot for the player's PUUID and saves it.
-- Next: match pipeline (list match IDs → fetch one match → extract the player's stats).
+Working, from the Riot API to the browser:
+
+- Everything is stored locally in the app folder (`~/LolTracker` on Linux/macOS, `%APPDATA%\LolTracker`
+  on Windows): `ConfigInit.json` (paths and API key), `UserData.json` (accounts) and `Matches.json`.
+- Several accounts, ranked Solo/Duo matches only. Only the matches that are not saved yet are downloaded.
+- Next: Windows release and installer.
+
+## API
+
+The server only listens on `127.0.0.1:8080`. Every route also works with `/api` in front.
+
+| Route | What it does | Asks Riot |
+| --- | --- | --- |
+| `GET /getPuuid?gameName=<name>&tagLine=<tag>` | Finds an account and saves it | Yes |
+| `GET /getMatch?puuid=<puuid>` | Downloads the new matches (last 50) and returns the saved ones | Yes |
+| `GET /localPuuid` | Saved accounts and the last one searched | No |
+| `GET /localMatches` | Saved matches of every account | No |
+| `POST /updateKey` (`api_key` in the body) | Changes the Riot API key and saves it | No |
 
 ## Requirements
 
@@ -30,14 +44,15 @@ sudo dnf install gcc-c++ openssl-devel json-devel ccache mold libasan libubsan
 
 ## Setup
 
-The Riot API key is **not** in the repository. Create it locally:
+No API key is needed to build. Each user gets their own from https://developer.riotgames.com and
+sends it to the running backend, in the `api_key` parameter:
 
 ```bash
-cp ApiKey.example.hpp ApiKey.hpp
-# edit ApiKey.hpp and paste your key from https://developer.riotgames.com
+curl --data-urlencode "api_key=RGAPI-..." http://127.0.0.1:8080/updateKey
 ```
 
-`ApiKey.hpp` is in `.gitignore`. Development keys expire every 24 hours.
+The key is saved in `ConfigInit.json`, so it is only sent once. Development keys expire every
+24 hours: send the new one the same way, without rebuilding.
 
 ## Build and run
 
@@ -47,6 +62,10 @@ cp ApiKey.example.hpp ApiKey.hpp
 ./Build.sh run       # debug build, then start the server on http://127.0.0.1:8080
 ./Build.sh -w32      # standalone Windows 10/11 .exe (MinGW cross-compile) -> backend.exe
 ```
+
+The backend also serves the frontend (a separate project) if its build is in a folder called `web`,
+in the directory you run it from. Then the app is at http://127.0.0.1:8080. Without that folder only the
+API works.
 
 The Windows build needs:
 
@@ -64,8 +83,9 @@ VS Code: `Ctrl+Shift+B` builds, and the "Debug backend" launch config runs it un
 | `RiotClient.cpp/.hpp` | Calls to the Riot API; data structs (`PLAYER`, `MATCH_STATS`) |
 | `Config.cpp/.hpp` | OS detection and app folder paths |
 | `Disk.cpp/.hpp` | Reading and writing the local JSON files |
-| `Utils.hpp`, `Register.hpp` | Helpers and (planned) logging |
-| `ApiKey.example.hpp` | Template for the untracked `ApiKey.hpp` |
+| `MatchesJson.hpp` | Extracts the player's stats from a Riot match |
+| `Utils.hpp` | Helpers |
+| `tests/` | `./tests/run_tests.sh`, runs in a temporary folder and never touches your data |
 
 ## License
 

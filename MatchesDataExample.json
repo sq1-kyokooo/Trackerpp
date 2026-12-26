@@ -1,12 +1,28 @@
 {
-    "LA_232313213":{
-        "win":false,
-        "totalGold":123213,
-        "damagePerMinute":32312,
-        "championName":"zed",
-        "role":5,
-        "visionPerMinute": 31321321
+    "puuid_1": {
+        "LA_12312321321": {
+            "win": true,
+            "kills": 12,
+            "deaths": 3,
+            "assists": 8,
+            "itemsBuyed": 6,
+            "visionPoints": 32,
+            "wardsKilled": 5,
+            "wardsPlaced": 14,
+            "totalDamage": 28450,
+            "queueId": 420,
+            "cs": 215,
+            "totalGold": 14250,
+            "secondsTimeMatch": 1835,
+            "damagePerMinute": 930.81,
+            "gameEndTimeStamp": 1766509200000,
+            "gameStartTimeStamp": 1766507365000,
+            "teamPosition": "MIDDLE",
+            "championName": "Ahri"
+        },
+        "LA_32132132": {}
     },
-    "LA_3232131321":{},
-    "LA_3213231232":{}
+    "puuid_2": {
+        "NA2_23123131": {}
+    }
 }
